@@ -111,10 +111,16 @@ export function createEvoMcpOAuthRouter(
   router.get('/oauth/consent', async (req: Request, res: Response) => {
     const flow = typeof req.query.flow === 'string' ? req.query.flow : '';
     if (!provider.readConsentFlow(flow)) {
-      return res.status(400).send('This EVO authorization request is invalid or expired. Start the Gemini connection again.');
+      return res.status(400).send('This EVO authorization request is invalid or expired. Start the connection again.');
     }
     res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+    // Derive the backend origin dynamically so form-action works regardless of
+    // how Claude.ai or Gemini proxies/redirects the OAuth consent URL.
+    const proto = (req.headers['x-forwarded-proto'] as string || req.protocol).split(',')[0].trim();
+    const host = (req.headers['x-forwarded-host'] as string || req.headers.host || '').split(',')[0].trim();
+    const selfOrigin = `${proto}://${host}`;
+    // Allow form submission to both 'self' (direct) and the explicit origin (proxied)
+    res.setHeader('Content-Security-Policy', `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${selfOrigin}; base-uri 'none'; frame-ancestors 'none'`);
     const clientName = await provider.getConsentClientName(flow);
     if (!getOwnerPasscode()) {
       return res.status(503).type('html').send(consentPage(flow, clientName, 'EVO is missing EVO_MASTER_PASSCODE on the backend. Set it in the server environment, then restart the backend.'));
