@@ -152,13 +152,17 @@ function isAllowedMcpApiCall(method: string, originalUrl: string): boolean {
     'GET /api/library/movies',
     'POST /api/library/movies',
     'POST /api/ai/chat',
+    'GET /api/agents/overview',
+    'POST /api/agents/run-cycle',
+    'POST /api/agents/learn',
   ]);
 
   if (allowedCalls.has(`${method} ${pathname}`)) return true;
   return (
     (method === 'POST' && (
     /^\/api\/tasks\/[0-9a-f-]+\/toggle$/i.test(pathname) ||
-    /^\/api\/habits\/[0-9a-f-]+\/complete$/i.test(pathname)
+    /^\/api\/habits\/[0-9a-f-]+\/complete$/i.test(pathname) ||
+    /^\/api\/agents\/approvals\/[0-9a-f-]+\/resolve$/i.test(pathname)
     )) ||
     (method === 'DELETE' && (
       /^\/api\/tasks\/[0-9a-f-]+$/i.test(pathname) ||

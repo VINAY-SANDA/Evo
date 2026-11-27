@@ -23,6 +23,8 @@ import type {
   AiMessage,
   DiaryEntry,
   MovieReview,
+  AgentOverview,
+  IntelligenceCycleResult,
 } from '../types';
 import { getAuthToken } from './authStorage';
 
@@ -606,6 +608,39 @@ export async function getNotifications(): Promise<Notification[]> {
 export async function markNotificationAsRead(id: string): Promise<boolean> {
   const res = await apiRequest<{ ok: boolean }>(`/api/notifications/${id}/read`, { method: 'PATCH' });
   return res?.ok ?? true;
+}
+
+export async function markAllNotificationsAsRead(): Promise<boolean> {
+  const res = await apiRequest<{ message?: string }>('/api/notifications/read-all', { method: 'PATCH' });
+  return Boolean(res);
+}
+
+export async function deleteNotification(id: string): Promise<boolean> {
+  return apiDelete(`/api/notifications/${encodeURIComponent(id)}`);
+}
+
+// ── Autonomous Intelligence & Critic ──
+export async function getAgentOverview(): Promise<AgentOverview> {
+  const remote = await apiRequest<AgentOverview>('/api/agents/overview');
+  return remote || { pendingApprovals: [], recentRuns: [], recentEvents: [], actionLogs: [] };
+}
+
+export async function runIntelligenceCycle(options: { triggerSource?: 'manual' | 'app_open'; force?: boolean } = {}): Promise<IntelligenceCycleResult | null> {
+  return apiRequest<IntelligenceCycleResult>('/api/agents/run-cycle', {
+    method: 'POST',
+    body: JSON.stringify(options),
+  }, 25000);
+}
+
+export async function resolveAgentApproval(id: string, decision: 'approve' | 'reject'): Promise<{ status: string; verificationNote: string } | null> {
+  return apiRequest<{ status: string; verificationNote: string }>(`/api/agents/approvals/${encodeURIComponent(id)}/resolve`, {
+    method: 'POST',
+    body: JSON.stringify({ decision }),
+  });
+}
+
+export async function learnFromAgentOutcomes(): Promise<{ learned: boolean; lesson?: string } | null> {
+  return apiRequest<{ learned: boolean; lesson?: string }>('/api/agents/learn', { method: 'POST' });
 }
 
 // ── Progress & Reviews ──

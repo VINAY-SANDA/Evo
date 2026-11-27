@@ -76,5 +76,60 @@ export async function ensureFeatureTables(): Promise<void> {
     );
 
     ALTER TABLE reminders ADD COLUMN IF NOT EXISTS scheduled_date DATE;
+
+    CREATE TABLE IF NOT EXISTS agent_events (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      event_key VARCHAR(160) NOT NULL,
+      event_type VARCHAR(64) NOT NULL,
+      agent_name VARCHAR(32) NOT NULL,
+      severity VARCHAR(16) NOT NULL DEFAULT 'important',
+      payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+      status VARCHAR(24) NOT NULL DEFAULT 'detected',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (user_id, event_key)
+    );
+
+    CREATE TABLE IF NOT EXISTS agent_runs (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      event_id UUID REFERENCES agent_events(id) ON DELETE SET NULL,
+      trigger_source VARCHAR(32) NOT NULL DEFAULT 'manual',
+      strategist_plan JSONB NOT NULL DEFAULT '{}'::jsonb,
+      critic_verdict VARCHAR(24) NOT NULL DEFAULT 'approved',
+      critic_score INT NOT NULL DEFAULT 7,
+      critic_notes TEXT NOT NULL DEFAULT '',
+      final_plan JSONB NOT NULL DEFAULT '{}'::jsonb,
+      model_used VARCHAR(64),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS agent_approvals (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      run_id UUID REFERENCES agent_runs(id) ON DELETE CASCADE,
+      risk_level INT NOT NULL DEFAULT 2,
+      action_type VARCHAR(64) NOT NULL,
+      title VARCHAR(255) NOT NULL,
+      rationale TEXT NOT NULL DEFAULT '',
+      action_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+      status VARCHAR(24) NOT NULL DEFAULT 'pending',
+      outcome_status VARCHAR(24) NOT NULL DEFAULT 'pending',
+      resolved_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS agent_action_logs (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      run_id UUID REFERENCES agent_runs(id) ON DELETE SET NULL,
+      approval_id UUID REFERENCES agent_approvals(id) ON DELETE SET NULL,
+      action_type VARCHAR(64) NOT NULL,
+      risk_level INT NOT NULL DEFAULT 1,
+      status VARCHAR(24) NOT NULL DEFAULT 'verified',
+      verification_note TEXT,
+      result_payload JSONB,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 }

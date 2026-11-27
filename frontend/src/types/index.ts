@@ -333,3 +333,71 @@ export interface Memory {
   createdAt: string;
   updatedAt: string;
 }
+
+// ── Autonomous Intelligence & Critic ──
+export interface AgentApproval {
+  id: string;
+  runId: string;
+  riskLevel: number;
+  actionType: string;
+  title: string;
+  rationale: string;
+  payload: Record<string, unknown>;
+  status: string;
+  createdAt: string;
+}
+
+export interface AgentRun {
+  id: string;
+  triggerSource: string;
+  criticVerdict: 'approved' | 'revised' | 'rejected';
+  criticScore: number;
+  criticNotes: string;
+  strategistPlan: Record<string, unknown>;
+  finalPlan: Record<string, unknown>;
+  modelUsed?: string;
+  eventType?: string;
+  agentName?: string;
+  severity?: string;
+  createdAt: string;
+}
+
+export interface AgentEvent {
+  id: string;
+  eventType: string;
+  agentName: string;
+  severity: string;
+  payload: Record<string, unknown>;
+  status: string;
+  createdAt: string;
+}
+
+export interface AgentActionLog {
+  id: string;
+  actionType: string;
+  riskLevel: number;
+  status: string;
+  verificationNote?: string;
+  resultPayload?: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AgentOverview {
+  pendingApprovals: AgentApproval[];
+  recentRuns: AgentRun[];
+  recentEvents: AgentEvent[];
+  actionLogs: AgentActionLog[];
+}
+
+export interface IntelligenceCycleResult {
+  skipped?: boolean;
+  reason?: string;
+  signalsDetected: number;
+  runId?: string;
+  criticVerdict?: 'approved' | 'revised' | 'rejected';
+  criticScore?: number;
+  criticNotes?: string;
+  notificationsCreated: number;
+  approvalsQueued: number;
+  autoActionsExecuted: number;
+}

@@ -1,17 +1,41 @@
-import { Outlet } from 'react-router-dom';
-import { useLayoutEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import ErrorBoundary from '../ErrorBoundary';
-import { getApiFailures } from '../../services/api';
+import { getApiFailures, runIntelligenceCycle } from '../../services/api';
 
 export default function AppLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [apiFailures, setApiFailures] = useState(() => getApiFailures());
   const [pendingReads, setPendingReads] = useState(0);
+  const [intelligenceBanner, setIntelligenceBanner] = useState<{
+    signalsDetected: number;
+    approvalsQueued: number;
+    criticVerdict?: string;
+    criticScore?: number;
+  } | null>(null);
   const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    const check = async () => {
+      const res = await runIntelligenceCycle({ triggerSource: 'app_open' });
+      if (!active || !res || res.skipped) return;
+      if (res.notificationsCreated > 0 || res.approvalsQueued > 0) {
+        setIntelligenceBanner({
+          signalsDetected: res.signalsDetected,
+          approvalsQueued: res.approvalsQueued,
+          criticVerdict: res.criticVerdict,
+          criticScore: res.criticScore,
+        });
+      }
+    };
+    void check();
+    return () => { active = false; };
+  }, []);
 
   useLayoutEffect(() => {
     setMobileNavOpen(false);
@@ -76,6 +100,25 @@ export default function AppLayout() {
       <main className={`app-main ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
         <Header onToggleSidebar={toggleNavigation} mobileNavOpen={mobileNavOpen} />
         <div className="app-content">
+          {intelligenceBanner && location.pathname !== '/notifications' && (
+            <section className="card api-error-banner" style={{ borderColor: 'var(--evo-primary)', background: '#edf7f0' }} role="status" aria-live="polite">
+              <div>
+                <strong>✦ EVO Intelligence detected {intelligenceBanner.signalsDetected} priority signal{intelligenceBanner.signalsDetected > 1 ? 's' : ''}</strong>
+                <p>
+                  Critic verdict: <b>{intelligenceBanner.criticVerdict || 'approved'}</b> ({intelligenceBanner.criticScore ?? 8}/10)
+                  {intelligenceBanner.approvalsQueued > 0 ? ` · ${intelligenceBanner.approvalsQueued} proposal(s) awaiting your approval.` : '.'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button className="btn btn-primary btn-sm" onClick={() => { setIntelligenceBanner(null); navigate('/notifications'); }}>
+                  Review Alerts
+                </button>
+                <button className="btn btn-secondary btn-sm" onClick={() => setIntelligenceBanner(null)}>
+                  Dismiss
+                </button>
+              </div>
+            </section>
+          )}
           {apiFailures.length === 0 && pendingReads > 0 && <div className="card api-error-banner api-loading-banner" role="status" aria-live="polite"><span>Loading your saved information…</span></div>}
           {apiFailures.length > 0 && <section className="card api-error-banner" role="status" aria-live="polite">
             <div>

@@ -414,6 +414,38 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
           required: ['query'],
         },
       },
+      {
+        name: 'evo_run_intelligence_cycle',
+        description: 'Run EVO autonomous Observe -> Strategist -> Critic -> Policy Gate cycle to detect priority signals, generate alerts, and queue safe actions.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            force: { type: 'boolean', description: 'Bypass cooldown and force an immediate intelligence check' },
+          },
+        },
+      },
+      {
+        name: 'evo_get_agent_overview',
+        description: 'Inspect pending Level 2/3 action approvals, recent Critic verdicts/scores, observed signals, and verified action logs.',
+        inputSchema: { type: 'object', properties: {} },
+      },
+      {
+        name: 'evo_resolve_approval',
+        description: 'Approve and execute (or reject) a pending EVO agent action proposal.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', description: 'Approval ID' },
+            decision: { type: 'string', enum: ['approve', 'reject'] },
+          },
+          required: ['id', 'decision'],
+        },
+      },
+      {
+        name: 'evo_learn_from_outcomes',
+        description: 'Evaluate recent approved vs dismissed agent proposals and distill behavioral lessons into EVO long-term memories.',
+        inputSchema: { type: 'object', properties: {} },
+      },
     ],
   };
 });
@@ -909,6 +941,32 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         return {
           content: [{ type: 'text', text: reply }],
         };
+      }
+
+      case 'evo_run_intelligence_cycle': {
+        const res = await fetchEvo<any>('/agents/run-cycle', {
+          method: 'POST',
+          body: JSON.stringify({ triggerSource: 'mcp', force: Boolean(args.force) }),
+        });
+        return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      }
+
+      case 'evo_get_agent_overview': {
+        const overview = await fetchEvo<any>('/agents/overview');
+        return { content: [{ type: 'text', text: JSON.stringify(overview, null, 2) }] };
+      }
+
+      case 'evo_resolve_approval': {
+        const res = await fetchEvo<any>(`/agents/approvals/${encodeURIComponent(String(args.id))}/resolve`, {
+          method: 'POST',
+          body: JSON.stringify({ decision: args.decision }),
+        });
+        return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      }
+
+      case 'evo_learn_from_outcomes': {
+        const res = await fetchEvo<any>('/agents/learn', { method: 'POST' });
+        return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
       }
 
       default:
