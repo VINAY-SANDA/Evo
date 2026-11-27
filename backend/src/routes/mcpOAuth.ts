@@ -56,6 +56,9 @@ function consentPage(flow: string, clientName: string, errorMessage = ''): strin
   const safeFlow = escapeHtml(flow);
   const safeClientName = escapeHtml(clientName);
   const safeError = errorMessage ? `<p class="error">${escapeHtml(errorMessage)}</p>` : '';
+  // Detect known client types for a friendly label
+  const clientLabel = safeClientName.toLowerCase().includes('claude') ? 'Claude' :
+                      safeClientName.toLowerCase().includes('gemini') ? 'Gemini' : safeClientName;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -66,28 +69,30 @@ function consentPage(flow: string, clientName: string, errorMessage = ''): strin
     :root { color-scheme: light; font-family: Inter, Segoe UI, sans-serif; background: #f5f7fb; color: #18212f; }
     body { min-height: 100vh; margin: 0; display: grid; place-items: center; }
     main { width: min(420px, calc(100% - 40px)); padding: 32px; box-sizing: border-box; border: 1px solid #e2e8f0; border-radius: 18px; background: white; box-shadow: 0 18px 55px #18212f12; }
-    .brand { color: #6256c7; font-weight: 800; letter-spacing: .12em; font-size: 13px; }
+    .brand { color: #276749; font-weight: 800; letter-spacing: .12em; font-size: 13px; }
     h1 { margin: 12px 0 8px; font-size: 25px; }
     p { color: #596579; line-height: 1.55; }
     label { display: block; margin: 24px 0 8px; font-size: 14px; font-weight: 650; }
     input { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid #cbd5e1; border-radius: 10px; font: inherit; }
-    button { width: 100%; margin-top: 16px; border: 0; border-radius: 10px; padding: 12px 16px; background: #6256c7; color: white; font: inherit; font-weight: 700; cursor: pointer; }
+    button { width: 100%; margin-top: 16px; border: 0; border-radius: 10px; padding: 12px 16px; background: #276749; color: white; font: inherit; font-weight: 700; cursor: pointer; }
+    button:hover { background: #1d4f37; }
     button.deny { margin-top: 9px; border: 1px solid #cbd5e1; background: white; color: #334155; }
-    .error { color: #b42318; }
+    .error { color: #b42318; background: #fef2f2; padding: 10px 12px; border-radius: 8px; }
     .scope { margin: 18px 0; padding: 12px; border-radius: 10px; background: #f5f7fb; font-size: 14px; }
+    .client-badge { display: inline-block; background: #e8f1eb; color: #276749; border-radius: 6px; padding: 2px 8px; font-size: 13px; font-weight: 600; }
   </style>
 </head>
 <body>
   <main>
-    <div class="brand">EVO</div>
-    <h1>Connect Gemini to EVO</h1>
-    <p><strong>${safeClientName}</strong> is requesting access to use EVO tools for your account.</p>
-    <div class="scope">Access requested: read and make changes through the tools advertised by EVO.</div>
+    <div class="brand">EVO Personal AI OS</div>
+    <h1>Authorize AI Access</h1>
+    <p><span class="client-badge">${clientLabel}</span> is requesting access to use EVO tools on your behalf.</p>
+    <div class="scope">✓ Read and write your goals, tasks, habits, finance, and memories through EVO tools.</div>
     ${safeError}
     <form method="post" action="/oauth/consent">
       <input type="hidden" name="flow" value="${safeFlow}">
       <label for="passcode">EVO owner passcode</label>
-      <input id="passcode" name="passcode" type="password" autocomplete="current-password" required autofocus>
+      <input id="passcode" name="passcode" type="password" autocomplete="current-password" required autofocus placeholder="Enter your EVO passcode">
       <button type="submit" name="decision" value="allow">Allow access</button>
       <button class="deny" type="submit" name="decision" value="deny">Cancel</button>
     </form>

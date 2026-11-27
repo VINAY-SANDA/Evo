@@ -97,8 +97,10 @@ export class PostgresEvoMcpOAuthStore implements EvoMcpOAuthStore {
       const url = new URL(redirectUri);
       const loopback = url.protocol === 'http:'
         && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-      if (url.protocol !== 'https:' && !loopback) {
-        throw new InvalidClientMetadataError('Client redirect URIs must use HTTPS or a loopback address.');
+      // Allow custom schemes used by Claude Desktop (claude://) and other native MCP clients
+      const isCustomScheme = !['http:', 'https:'].includes(url.protocol);
+      if (url.protocol !== 'https:' && !loopback && !isCustomScheme) {
+        throw new InvalidClientMetadataError('Client redirect URIs must use HTTPS, a loopback address, or a custom URI scheme.');
       }
     }
 
@@ -272,7 +274,7 @@ export class EvoMcpOAuthProvider implements OAuthServerProvider {
   readConsentFlow(ticket: string): { flow: ConsentFlow; clientName: string } | null {
     const flow = decodeSignedPayload<ConsentFlow>(ticket, 'evo_consent_');
     if (!flow || flow.type !== 'consent' || flow.expiresAt <= Math.floor(Date.now() / 1000)) return null;
-    return { flow, clientName: 'Gemini or connected MCP client' };
+    return { flow, clientName: 'AI assistant (Claude, Gemini, or other MCP client)' };
   }
 
   async getConsentClientName(ticket: string): Promise<string> {

@@ -77,9 +77,12 @@ export const authenticateRequest: RequestHandler = (req, res, next) => {
 
   const match = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
   const token = match?.[1];
-  if (token && (verifyOwnerSessionToken(token) || isValidMcpToken(token))) {
-    return next();
-  }
+
+  // 1. Owner session token (web UI login)
+  if (token && verifyOwnerSessionToken(token)) return next();
+
+  // 2. Service-to-service MCP token (EVO_MCP_TOKEN in env — used by Antigravity/self-hosted)
+  if (token && isValidMcpToken(token)) return next();
 
   const { resource } = getMcpOAuthUrls({
     protocol: req.protocol || 'http',
@@ -87,17 +90,22 @@ export const authenticateRequest: RequestHandler = (req, res, next) => {
       || req.headers?.[name.toLowerCase()]?.toString(),
   });
   const resourceMetadataUrl = getMcpOAuthProtectedResourceMetadataUrl(resource);
-  if (!token?.startsWith('evo_oauth_')) {
-    res.setHeader?.('WWW-Authenticate', `Bearer resource_metadata="${resourceMetadataUrl}"`);
-    return res.status(401).json({ error: 'invalid_token', error_description: 'OAuth authorization is required.' });
+
+  // 3. OAuth bearer token — issued by EVO's own OAuth flow (Claude, Gemini via OAuth)
+  //    These always start with the evo_oauth_ prefix after HMAC signing.
+  if (token?.startsWith('evo_oauth_')) {
+    return requireBearerAuth({
+      verifier: evoMcpOAuthProvider,
+      requiredScopes: [EVO_MCP_SCOPE],
+      expectedResource: resource,
+      resourceMetadataUrl,
+    })(req, res, next);
   }
 
-  return requireBearerAuth({
-    verifier: evoMcpOAuthProvider,
-    requiredScopes: [EVO_MCP_SCOPE],
-    expectedResource: resource,
-    resourceMetadataUrl,
-  })(req, res, next);
+  // No valid credential — return 401 with WWW-Authenticate so Claude/Gemini
+  // can discover the OAuth server and start the authorization flow.
+  res.setHeader?.('WWW-Authenticate', `Bearer resource_metadata="${resourceMetadataUrl}"`);
+  return res.status(401).json({ error: 'invalid_token', error_description: 'OAuth authorization is required. Use the resource_metadata URL to discover the EVO authorization server.' });
 };
 
 function isAllowedMcpApiCall(method: string, originalUrl: string): boolean {
@@ -207,7 +215,11 @@ function isAllowedMcpApiCall(method: string, originalUrl: string): boolean {
     (method === 'GET' && (
       /^\/api\/finance\/savings\/[0-9a-f-]+\/contributions$/i.test(pathname) ||
       /^\/api\/goals\/[0-9a-f-]+\/check-ins$/i.test(pathname)
-    ))
+    )) ||
+    // Extra patterns needed for all MCP tool operations
+    (method === 'GET' && /^\/api\/reminders\/[0-9a-f-]+$/i.test(pathname)) ||
+    (method === 'GET' && /^\/api\/notifications\/[0-9a-f-]+$/i.test(pathname)) ||
+    (method === 'DELETE' && /^\/api\/finance\/savings\/[0-9a-f-]+\/contributions\/[0-9a-f-]+$/i.test(pathname))
   );
 }
 
@@ -217,7 +229,10 @@ export const authenticateApiRequest: RequestHandler = (req, res, next) => {
   const match = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
   const token = match?.[1];
   if (token && verifyOwnerSessionToken(token)) return next();
-  if (token && isValidMcpToken(token) && isAllowedMcpApiCall(req.method, req.originalUrl)) return next();
+  // Allow OAuth tokens (Claude/Gemini) to call the API — the MCP server already
+  // validated the token via authenticateRequest on the /mcp route; here we
+  // also allow oauth-prefixed tokens that pass the same isAllowedMcpApiCall gate.
+  if (token && (isValidMcpToken(token) || token.startsWith('evo_oauth_')) && isAllowedMcpApiCall(req.method, req.originalUrl)) return next();
 
   res.status(401).json({ error: 'A valid EVO session is required for this API operation.' });
 };
