@@ -322,9 +322,22 @@ export default function FinancePage() {
           <span className="metric-change">{monthlyExpensesList.length} entries this month</span>
         </div>
         <div className="card metric-card">
-          <div className="metric-header"><span className="metric-icon green">💵</span><span className="metric-label">Total Income</span></div>
+          <div className="metric-header" style={{ justifyContent: 'space-between', width: '100%' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+              <span className="metric-icon green">💵</span>
+              <span className="metric-label">Total Income</span>
+            </div>
+            <button
+              className="btn btn-secondary sm"
+              onClick={() => incomes.length > 0 ? editIncome(incomes[0]) : openCreateModal('income')}
+            >
+              {incomes.length > 0 ? 'Edit' : '+ Add'}
+            </button>
+          </div>
           <div className="metric-value">₹{totalIncome.toLocaleString()}</div>
-          <span className="metric-change positive">{incomes.length} income entries</span>
+          <span className="metric-change positive" style={{ cursor: 'pointer' }} onClick={() => setTab('income')}>
+            {incomes.length} income entries · Manage →
+          </span>
         </div>
         <div className="card metric-card">
           <div className="metric-header"><span className="metric-icon green">🛡️</span><span className="metric-label">Net Savings</span></div>
@@ -382,6 +395,31 @@ export default function FinancePage() {
               <button className="btn btn-secondary sm" onClick={() => setTab('expenses')}>View all →</button>
             </div>
             <FinanceRows expenses={expenses.slice(0, 5)} onEdit={editExpense} onDelete={removeExpense} />
+          </div>
+          <div className="card" style={{ gridColumn: '1 / -1' }}>
+            <div className="card-header">
+              <h2 className="card-title">Recent Income</h2>
+              <div className="flex items-center gap-2">
+                <button className="btn btn-primary sm" onClick={() => openCreateModal('income')}>+ Add Income</button>
+                <button className="btn btn-secondary sm" onClick={() => setTab('income')}>View all →</button>
+              </div>
+            </div>
+            {incomes.length === 0 ? <p className="finance-empty">No income yet. Click &ldquo;+ Add Income&rdquo; to record one.</p> : (
+              <div className="finance-table">
+                {incomes.slice(0, 5).map(income => (
+                  <div key={income.id} className="finance-row">
+                    <span className="finance-row-icon income-icon">💵</span>
+                    <div className="finance-row-info">
+                      <span className="finance-row-desc">{income.source}</span>
+                      <span className="finance-row-date">{new Date(income.date).toLocaleDateString('en-IN')} · {income.category}</span>
+                    </div>
+                    <span className="finance-row-amount income">+₹{Number(income.amount).toLocaleString()}</span>
+                    <button className="btn btn-secondary sm" onClick={() => editIncome(income)}>Edit</button>
+                    <button className="finance-delete-button" onClick={() => void removeIncome(income)} aria-label={`Delete income ${income.source}`} title="Delete income">Delete</button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
