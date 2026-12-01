@@ -25,6 +25,7 @@ import type {
   MovieReview,
   AgentOverview,
   IntelligenceCycleResult,
+  MonthlySpendArchive,
 } from '../types';
 import { getAuthToken } from './authStorage';
 
@@ -351,6 +352,11 @@ export async function getFinanceSummary() {
     totalExpenses?: number;
     netSavings?: number;
     savingsRate?: number;
+    weeklySpend?: number;
+    weeklyCount?: number;
+    monthlySpend?: number;
+    monthlyCount?: number;
+    monthlyArchives?: MonthlySpendArchive[];
     expenses: Expense[];
     income: any[];
     savingsGoals: any[];
@@ -362,6 +368,11 @@ export async function getFinanceSummary() {
       totalExpenses: remote.summary?.totalExpenses ?? remote.totalExpenses ?? 0,
       netSavings: remote.summary?.netSavings ?? remote.netSavings ?? 0,
       savingsRate: remote.summary?.savingsRate ?? remote.savingsRate ?? 0,
+      weeklySpend: remote.weeklySpend ?? 0,
+      weeklyCount: remote.weeklyCount ?? 0,
+      monthlySpend: remote.monthlySpend ?? 0,
+      monthlyCount: remote.monthlyCount ?? 0,
+      monthlyArchives: remote.monthlyArchives || [],
       expenses: remote.expenses || [],
       income: remote.income || [],
       savingsGoals: remote.savingsGoals || [],
@@ -372,10 +383,27 @@ export async function getFinanceSummary() {
     totalIncome: 0,
     totalExpenses: 0,
     netSavings: 0,
+    weeklySpend: 0,
+    weeklyCount: 0,
+    monthlySpend: 0,
+    monthlyCount: 0,
+    monthlyArchives: [],
     expenses: [],
     income: [],
     savingsGoals: [],
   };
+}
+
+export async function getMonthlySpendHistory(): Promise<MonthlySpendArchive[]> {
+  const res = await apiRequest<{ archives: MonthlySpendArchive[] }>('/api/finance/monthly-history');
+  return res?.archives || [];
+}
+
+export async function archiveAndResetMonth(month: string, resetExpenses = true): Promise<{ archive: MonthlySpendArchive } | null> {
+  return apiRequest<{ ok: boolean; archive: MonthlySpendArchive }>('/api/finance/monthly-reset', {
+    method: 'POST',
+    body: JSON.stringify({ month, resetExpenses }),
+  });
 }
 
 export async function addExpense(expense: Partial<Expense>): Promise<Expense | null> {
@@ -641,6 +669,16 @@ export async function resolveAgentApproval(id: string, decision: 'approve' | 're
 
 export async function learnFromAgentOutcomes(): Promise<{ learned: boolean; lesson?: string } | null> {
   return apiRequest<{ learned: boolean; lesson?: string }>('/api/agents/learn', { method: 'POST' });
+}
+
+export async function updateAgentConfig(
+  agentName: string,
+  patch: { enabled?: boolean; autonomyMode?: 'auto' | 'balanced' | 'approval_only' }
+) {
+  return apiRequest(`/api/agents/configs/${encodeURIComponent(agentName)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
 }
 
 // ── Progress & Reviews ──

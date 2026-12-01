@@ -19,9 +19,20 @@
   line-height: 1.1;
 }
 
-.hero-copy > p:last-child {
+.hero-copy > p:last-of-type {
   margin-top: var(--space-2);
   color: var(--evo-text-secondary);
+}
+
+.hero-quote {
+  margin-top: var(--space-4);
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--evo-primary);
+  font-size: var(--text-sm);
+  font-style: italic;
+  font-weight: 500;
+  color: var(--evo-text-primary);
+  line-height: 1.5;
 }
 
 .hero-eyebrow {

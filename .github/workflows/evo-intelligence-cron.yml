@@ -1,0 +1,26 @@
+name: EVO Always-On Intelligence Cron
+
+on:
+  schedule:
+    - cron: '0 */4 * * *'
+  workflow_dispatch:
+
+jobs:
+  trigger-intelligence-cycle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger EVO Intelligence Cycle
+        env:
+          EVO_BACKEND_URL: ${{ secrets.EVO_BACKEND_URL }}
+          EVO_CRON_SECRET: ${{ secrets.EVO_CRON_SECRET }}
+        run: |
+          if [ -z "$EVO_BACKEND_URL" ] || [ -z "$EVO_CRON_SECRET" ]; then
+            echo "EVO_BACKEND_URL or EVO_CRON_SECRET secret not configured; skipping."
+            exit 0
+          fi
+          curl --fail --silent --show-error -X POST \
+            "${EVO_BACKEND_URL%/}/api/agents/cron" \
+            -H "x-cron-secret: ${EVO_CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            --max-time 30
+

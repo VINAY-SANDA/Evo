@@ -131,5 +131,29 @@ export async function ensureFeatureTables(): Promise<void> {
       result_payload JSONB,
       created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE TABLE IF NOT EXISTS agent_configs (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      agent_name VARCHAR(32) NOT NULL,
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      autonomy_mode VARCHAR(24) NOT NULL DEFAULT 'balanced',
+      quiet_start_hour INT NOT NULL DEFAULT 23,
+      quiet_end_hour INT NOT NULL DEFAULT 7,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (user_id, agent_name)
+    );
+
+    CREATE TABLE IF NOT EXISTS monthly_spend_archives (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      month VARCHAR(7) NOT NULL,
+      total_spent NUMERIC(12, 2) NOT NULL DEFAULT 0,
+      total_income NUMERIC(12, 2) NOT NULL DEFAULT 0,
+      expense_count INT NOT NULL DEFAULT 0,
+      category_breakdown JSONB NOT NULL DEFAULT '{}'::jsonb,
+      archived_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (user_id, month)
+    );
   `);
 }

@@ -37,22 +37,157 @@ router.get('/summary', async (_req: Request, res: Response) => {
     const totalExpenses = expensesRes.rows.reduce((sum: number, e: any) => sum + e.amount, 0);
     const netSavings = totalIncome - totalExpenses;
 
+    const periodRes = await query(`
+      SELECT
+        COALESCE((
+          SELECT SUM(amount)::float FROM expenses
+          WHERE user_id = $1 AND date >= date_trunc('week', CURRENT_DATE)::date
+        ), 0) AS weekly_spend,
+        COALESCE((
+          SELECT COUNT(*)::int FROM expenses
+          WHERE user_id = $1 AND date >= date_trunc('week', CURRENT_DATE)::date
+        ), 0) AS weekly_count,
+        COALESCE((
+          SELECT SUM(amount)::float FROM expenses
+          WHERE user_id = $1 AND date >= date_trunc('month', CURRENT_DATE)::date
+        ), 0) AS monthly_spend,
+        COALESCE((
+          SELECT COUNT(*)::int FROM expenses
+          WHERE user_id = $1 AND date >= date_trunc('month', CURRENT_DATE)::date
+        ), 0) AS monthly_count
+    `, [DEFAULT_USER_ID]);
+
+    const archivesRes = await query(`
+      SELECT id, month, total_spent::float AS "totalSpent", total_income::float AS "totalIncome",
+             expense_count AS "expenseCount", category_breakdown AS "categoryBreakdown",
+             archived_at AS "archivedAt"
+      FROM monthly_spend_archives
+      WHERE user_id = $1
+      ORDER BY month DESC
+      LIMIT 24
+    `, [DEFAULT_USER_ID]);
+
+    const weeklySpend = Number(periodRes.rows[0]?.weekly_spend) || 0;
+    const weeklyCount = Number(periodRes.rows[0]?.weekly_count) || 0;
+    const monthlySpend = Number(periodRes.rows[0]?.monthly_spend) || 0;
+    const monthlyCount = Number(periodRes.rows[0]?.monthly_count) || 0;
+
     res.json({
       summary: {
         totalIncome,
         totalExpenses,
         netSavings,
         savingsRate: totalIncome > 0 ? Math.round((netSavings / totalIncome) * 100) : 0,
+        weeklySpend,
+        weeklyCount,
+        monthlySpend,
+        monthlyCount,
       },
       totalIncome,
       totalExpenses,
       netSavings,
+      weeklySpend,
+      weeklyCount,
+      monthlySpend,
+      monthlyCount,
+      monthlyArchives: archivesRes.rows,
       expenses: expensesRes.rows,
       income: incomeRes.rows,
       savingsGoals: savingsRes.rows,
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/finance/monthly-history
+router.get('/monthly-history', async (_req: Request, res: Response) => {
+  try {
+    const result = await query(`
+      SELECT id, month, total_spent::float AS "totalSpent", total_income::float AS "totalIncome",
+             expense_count AS "expenseCount", category_breakdown AS "categoryBreakdown",
+             archived_at AS "archivedAt"
+      FROM monthly_spend_archives
+      WHERE user_id = $1
+      ORDER BY month DESC
+      LIMIT 36
+    `, [DEFAULT_USER_ID]);
+    res.json({ archives: result.rows });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/finance/monthly-reset
+router.post('/monthly-reset', async (req: Request, res: Response) => {
+  const targetMonth = /^\d{4}-\d{2}$/.test(String(req.body?.month || ''))
+    ? String(req.body.month)
+    : new Date().toISOString().slice(0, 7);
+  const resetExpenses = req.body?.resetExpenses !== false;
+  const monthStart = `${targetMonth}-01`;
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const expRes = await client.query(`
+      SELECT category, SUM(amount)::float AS total, COUNT(*)::int AS cnt
+      FROM expenses
+      WHERE user_id = $1
+        AND date >= $2::date
+        AND date < ($2::date + INTERVAL '1 month')
+      GROUP BY category
+    `, [DEFAULT_USER_ID, monthStart]);
+
+    const incRes = await client.query(`
+      SELECT COALESCE(SUM(amount), 0)::float AS total
+      FROM incomes
+      WHERE user_id = $1
+        AND date >= $2::date
+        AND date < ($2::date + INTERVAL '1 month')
+    `, [DEFAULT_USER_ID, monthStart]);
+
+    const breakdown: Record<string, number> = {};
+    let totalSpent = 0;
+    let expenseCount = 0;
+    for (const row of expRes.rows) {
+      const amt = Number(row.total) || 0;
+      breakdown[row.category] = amt;
+      totalSpent += amt;
+      expenseCount += Number(row.cnt) || 0;
+    }
+    const totalIncome = Number(incRes.rows[0]?.total) || 0;
+
+    const saved = await client.query(`
+      INSERT INTO monthly_spend_archives (user_id, month, total_spent, total_income, expense_count, category_breakdown, archived_at)
+      VALUES ($1, $2, $3, $4, $5, $6::jsonb, CURRENT_TIMESTAMP)
+      ON CONFLICT (user_id, month) DO UPDATE SET
+        total_spent = CASE WHEN $7 THEN monthly_spend_archives.total_spent + EXCLUDED.total_spent ELSE EXCLUDED.total_spent END,
+        total_income = EXCLUDED.total_income,
+        expense_count = CASE WHEN $7 THEN monthly_spend_archives.expense_count + EXCLUDED.expense_count ELSE EXCLUDED.expense_count END,
+        category_breakdown = EXCLUDED.category_breakdown,
+        archived_at = CURRENT_TIMESTAMP
+      RETURNING id, month, total_spent::float AS "totalSpent", total_income::float AS "totalIncome",
+                expense_count AS "expenseCount", category_breakdown AS "categoryBreakdown",
+                archived_at AS "archivedAt"
+    `, [DEFAULT_USER_ID, targetMonth, totalSpent, totalIncome, expenseCount, JSON.stringify(breakdown), resetExpenses]);
+
+    if (resetExpenses) {
+      await client.query(`
+        DELETE FROM expenses
+        WHERE user_id = $1
+          AND date >= $2::date
+          AND date < ($2::date + INTERVAL '1 month')
+      `, [DEFAULT_USER_ID, monthStart]);
+    }
+
+    await client.query('COMMIT');
+    res.json({ ok: true, archive: saved.rows[0], resetExpenses });
+  } catch (err: any) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
   }
 });
 

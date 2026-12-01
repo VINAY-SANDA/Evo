@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { Expense, ExpenseCategory, Income, SavingsGoal, FinanceBudget, SavingsContribution } from '../../types';
-import { addExpense, addIncome, addSavingsGoal, addSavingsContribution, getSavingsContributions, updateSavingsContribution, updateExpense, updateIncome, updateSavingsGoal, deleteExpense, deleteIncome, deleteSavingsGoal, deleteFinanceBudget, getFinanceBudgets, getFinanceSummary, saveFinanceBudget } from '../../services/api';
+import type { Expense, ExpenseCategory, Income, SavingsGoal, FinanceBudget, SavingsContribution, MonthlySpendArchive } from '../../types';
+import { addExpense, addIncome, addSavingsGoal, addSavingsContribution, archiveAndResetMonth, getSavingsContributions, updateSavingsContribution, updateExpense, updateIncome, updateSavingsGoal, deleteExpense, deleteIncome, deleteSavingsGoal, deleteFinanceBudget, getFinanceBudgets, getFinanceSummary, saveFinanceBudget } from '../../services/api';
 import './FinancePage.css';
 
-type FinanceTab = 'overview' | 'expenses' | 'income' | 'savings' | 'budgets';
+type FinanceTab = 'overview' | 'expenses' | 'income' | 'savings' | 'budgets' | 'history';
 type FinanceModal = 'expense' | 'income' | 'savings' | null;
 
 const categoryEmojis: Record<ExpenseCategory, string> = {
@@ -36,6 +36,8 @@ export default function FinancePage() {
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [contributions, setContributions] = useState<Record<string, SavingsContribution[]>>({});
+  const [monthlyArchives, setMonthlyArchives] = useState<MonthlySpendArchive[]>([]);
+  const [resettingMonth, setResettingMonth] = useState(false);
 
   const [expenseForm, setExpenseForm] = useState({ amount: '', category: 'food' as ExpenseCategory, description: '', date: today() });
   const [incomeForm, setIncomeForm] = useState({ amount: '', source: '', category: 'General', date: today() });
@@ -48,6 +50,7 @@ export default function FinancePage() {
       setIncomes(result.income);
       setSavingsGoals(result.savingsGoals);
       setTotalIncome(result.totalIncome);
+      setMonthlyArchives(result.monthlyArchives || []);
       const entries = await Promise.all(result.savingsGoals.map(async goal => [goal.id, await getSavingsContributions(goal.id)] as const));
       setContributions(Object.fromEntries(entries));
     });
@@ -83,13 +86,40 @@ export default function FinancePage() {
     setModal('savings');
   };
 
+  const currentMonth = today().slice(0, 7);
+  const nowDate = new Date();
+  const dayOffset = (nowDate.getDay() + 6) % 7; // Monday = 0
+  const weekStartDate = new Date(nowDate);
+  weekStartDate.setDate(nowDate.getDate() - dayOffset);
+  const weekStartKey = weekStartDate.toISOString().slice(0, 10);
+
+  const weeklyExpenses = expenses.filter(e => e.date >= weekStartKey);
+  const weeklySpend = weeklyExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+  const monthlyExpensesList = expenses.filter(e => e.date?.startsWith(currentMonth));
+  const monthlySpend = monthlyExpensesList.reduce((sum, e) => sum + Number(e.amount), 0);
+
   const totalExpenses = expenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
   const netSavings = totalIncome - totalExpenses;
   const savingsRate = totalIncome > 0 ? Math.round((netSavings / totalIncome) * 100) : 0;
-  const expenseByCategory = expenses.reduce((totals, expense) => {
+  const expenseByCategory = monthlyExpensesList.reduce((totals, expense) => {
     totals[expense.category] = (totals[expense.category] || 0) + Number(expense.amount);
     return totals;
   }, {} as Partial<Record<ExpenseCategory, number>>);
+
+  const handleArchiveAndResetMonth = async (monthToReset = currentMonth) => {
+    if (resettingMonth) return;
+    if (!window.confirm(`Store ${monthToReset} spend data into Monthly History and reset active expenses for ${monthToReset} to ₹0?`)) return;
+    setResettingMonth(true);
+    const res = await archiveAndResetMonth(monthToReset, true);
+    setResettingMonth(false);
+    if (!res) {
+      showToast('Could not archive and reset month. Please try again.');
+      return;
+    }
+    setExpenses(current => current.filter(e => !e.date?.startsWith(monthToReset)));
+    setMonthlyArchives(current => [res.archive, ...current.filter(a => a.month !== res.archive.month)]);
+    showToast(`✓ Stored ${monthToReset} (₹${res.archive.totalSpent.toLocaleString()}) and reset active month.`);
+  };
 
   const saveExpense = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -282,17 +312,22 @@ export default function FinancePage() {
 
       <div className="finance-metrics-grid">
         <div className="card metric-card">
+          <div className="metric-header"><span className="metric-icon red">📅</span><span className="metric-label">Weekly Spend</span></div>
+          <div className="metric-value">₹{weeklySpend.toLocaleString()}</div>
+          <span className="metric-change">{weeklyExpenses.length} entries this week</span>
+        </div>
+        <div className="card metric-card">
+          <div className="metric-header"><span className="metric-icon purple">📆</span><span className="metric-label">Monthly Spend ({currentMonth})</span></div>
+          <div className="metric-value">₹{monthlySpend.toLocaleString()}</div>
+          <span className="metric-change">{monthlyExpensesList.length} entries this month</span>
+        </div>
+        <div className="card metric-card">
           <div className="metric-header"><span className="metric-icon green">💵</span><span className="metric-label">Total Income</span></div>
           <div className="metric-value">₹{totalIncome.toLocaleString()}</div>
           <span className="metric-change positive">{incomes.length} income entries</span>
         </div>
         <div className="card metric-card">
-          <div className="metric-header"><span className="metric-icon red">💳</span><span className="metric-label">Total Expenses</span></div>
-          <div className="metric-value">₹{totalExpenses.toLocaleString()}</div>
-          <span className="metric-change">{expenses.length} expense entries</span>
-        </div>
-        <div className="card metric-card">
-          <div className="metric-header"><span className="metric-icon purple">🛡️</span><span className="metric-label">Net Savings</span></div>
+          <div className="metric-header"><span className="metric-icon green">🛡️</span><span className="metric-label">Net Savings</span></div>
           <div className="metric-value">₹{netSavings.toLocaleString()}</div>
           <span className={`metric-change ${netSavings >= 0 ? 'positive' : 'negative'}`}>{savingsRate}% savings rate</span>
         </div>
@@ -306,7 +341,7 @@ export default function FinancePage() {
       </form>
 
       <div className="filter-pill-group finance-tabs" role="tablist" aria-label="Finance sections">
-        {(['overview', 'expenses', 'income', 'savings', 'budgets'] as const).map(section => (
+        {(['overview', 'expenses', 'income', 'savings', 'budgets', 'history'] as const).map(section => (
           <button
             key={section}
             className={`filter-pill ${tab === section ? 'active' : ''}`}
@@ -314,7 +349,7 @@ export default function FinancePage() {
             aria-selected={tab === section}
             onClick={() => setTab(section)}
           >
-            {section[0].toUpperCase() + section.slice(1)}
+            {section === 'history' ? 'Monthly History' : section[0].toUpperCase() + section.slice(1)}
           </button>
         ))}
       </div>
@@ -322,13 +357,13 @@ export default function FinancePage() {
       {tab === 'overview' && (
         <div className="finance-overview-grid">
           <div className="card">
-            <div className="card-header"><h2 className="card-title">Expenses by Category</h2></div>
+            <div className="card-header"><h2 className="card-title">This Month by Category ({currentMonth})</h2></div>
             <div className="category-breakdown-list">
               {Object.entries(expenseByCategory).length === 0 ? (
-                <p className="finance-empty">No expenses yet. Add one to start tracking.</p>
+                <p className="finance-empty">No expenses this month yet. Add one to start tracking.</p>
               ) : Object.entries(expenseByCategory).map(([category, amount]) => {
                 const key = category as ExpenseCategory;
-                const percent = totalExpenses > 0 ? Math.round(((amount || 0) / totalExpenses) * 100) : 0;
+                const percent = monthlySpend > 0 ? Math.round(((amount || 0) / monthlySpend) * 100) : 0;
                 return (
                   <div key={category} className="category-row">
                     <div className="category-row-header">
@@ -468,6 +503,49 @@ export default function FinancePage() {
               </div>;
             })()}
           </section>
+        </div>
+      )}
+
+      {tab === 'history' && (
+        <div className="card">
+          <div className="card-header" style={{ flexWrap: 'wrap', gap: 'var(--space-3)' }}>
+            <div>
+              <h2 className="card-title">Stored Monthly Spends</h2>
+              <p className="finance-empty">Archive &amp; reset {currentMonth} to store its snapshot and start fresh.</p>
+            </div>
+            <button
+              className="btn btn-primary sm"
+              disabled={resettingMonth}
+              onClick={() => void handleArchiveAndResetMonth(currentMonth)}
+            >
+              {resettingMonth ? 'Archiving…' : `Archive & Reset ${currentMonth}`}
+            </button>
+          </div>
+          {monthlyArchives.length === 0 ? (
+            <p className="finance-empty">No archived months yet. Click &ldquo;Archive &amp; Reset {currentMonth}&rdquo; to store this month&apos;s spend summary.</p>
+          ) : (
+            <div className="finance-table">
+              {monthlyArchives.map(archive => {
+                const topCats = Object.entries(archive.categoryBreakdown || {})
+                  .sort((a, b) => Number(b[1]) - Number(a[1]))
+                  .slice(0, 3)
+                  .map(([cat, amt]) => `${cat}: ₹${Number(amt).toLocaleString()}`)
+                  .join(' · ');
+                return (
+                  <div key={archive.id} className="finance-row">
+                    <span className="finance-row-icon">🗂️</span>
+                    <div className="finance-row-info">
+                      <span className="finance-row-desc">{archive.month} · {archive.expenseCount} expenses</span>
+                      <span className="finance-row-date">
+                        Income: ₹{Number(archive.totalIncome).toLocaleString()}{topCats ? ` · ${topCats}` : ''}
+                      </span>
+                    </div>
+                    <span className="finance-row-amount">₹{Number(archive.totalSpent).toLocaleString()}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

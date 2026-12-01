@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { Task, Habit, ProgressScore, Project, ProjectMilestone, Reminder, StudySession } from '../../types';
+import type { Task, Habit, ProgressScore, Project, ProjectMilestone, Reminder, StudySession, AgentOverview } from '../../types';
 import {
   getHabits,
   getTasks,
@@ -13,6 +13,7 @@ import {
   getProjectMilestones,
   getReminders,
   getStudySessions,
+  getAgentOverview,
 } from '../../services/api';
 import './HomePage.css';
 
@@ -49,6 +50,7 @@ export default function HomePage() {
   const [milestones, setMilestones] = useState<ProjectMilestone[]>([]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [studySessions, setStudySessions] = useState<StudySession[]>([]);
+  const [agentOverview, setAgentOverview] = useState<AgentOverview | null>(null);
   const [aiInsight, setAiInsight] = useState<string>('');
   const [overallScore, setOverallScore] = useState<number>(0);
   const [todaySpent, setTodaySpent] = useState<number>(0);
@@ -95,7 +97,13 @@ export default function HomePage() {
     });
 
     void (async () => {
-      const [projectList, reminderList, sessions] = await Promise.all([getProjects(), getReminders(), getStudySessions()]);
+      const [projectList, reminderList, sessions, overview] = await Promise.all([
+        getProjects(),
+        getReminders(),
+        getStudySessions(),
+        getAgentOverview(),
+      ]);
+      setAgentOverview(overview);
       setProjects(projectList);
       setReminders(reminderList);
       setStudySessions(sessions);
@@ -163,6 +171,9 @@ export default function HomePage() {
           <p className="hero-eyebrow">TODAY</p>
           <h1>Make room for what matters.</h1>
           <p>Keep the plan small, visible, and easy to act on.</p>
+          <blockquote className="hero-quote">
+            &ldquo;I am not destined to be exceptional because I am Vinay Sanda. I am Vinay Sanda because I am destined to be exceptional.&rdquo;
+          </blockquote>
         </div>
         <div className="hero-main">
           <div className="hero-score">
@@ -195,6 +206,29 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {agentOverview && (
+        <section className="card animate-fade-in-up" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-4)', padding: 'var(--space-4) var(--space-6)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+            <span className="badge badge-success">
+              ✦ {(agentOverview.agentConfigs || []).filter(a => a.enabled).length} Agents Active
+            </span>
+            {agentOverview.pendingApprovals.length > 0 && (
+              <span className="badge badge-warning">
+                {agentOverview.pendingApprovals.length} Approval{agentOverview.pendingApprovals.length > 1 ? 's' : ''} Pending
+              </span>
+            )}
+            {agentOverview.recentRuns[0] && (
+              <span style={{ fontSize: 'var(--text-sm)', color: 'var(--evo-text-secondary)' }}>
+                Latest Critic: <strong>{agentOverview.recentRuns[0].criticVerdict}</strong> ({agentOverview.recentRuns[0].criticScore}/10)
+              </span>
+            )}
+          </div>
+          <button className="btn btn-secondary btn-sm" onClick={() => navigate('/notifications')}>
+            Open Alert Center →
+          </button>
+        </section>
+      )}
 
       <section className="card today-plan-card animate-fade-in-up" aria-labelledby="today-plan-heading">
         <div className="card-header"><div><h2 className="card-title" id="today-plan-heading">Today at a glance</h2><p className="today-plan-caption">Tasks, milestones, reminders, study, and habits in one place.</p></div><button className="btn btn-secondary sm" onClick={() => navigate('/tasks')}>Open planner</button></div>

@@ -9,6 +9,7 @@ import {
   runIntelligenceCycle,
   resolveAgentApproval,
   learnFromAgentOutcomes,
+  updateAgentConfig,
 } from '../../services/api';
 import './NotificationsPage.css';
 
@@ -23,7 +24,7 @@ const typeIcons: Record<Notification['type'], string> = {
   missed_task: '⚠️',
 };
 
-type ActiveTab = 'alerts' | 'approvals' | 'critic';
+type ActiveTab = 'alerts' | 'approvals' | 'critic' | 'agents';
 
 export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -169,6 +170,12 @@ export default function NotificationsPage() {
             onClick={() => setActiveTab('critic')}
           >
             Critic &amp; Runs ({overview.recentRuns.length})
+          </button>
+          <button
+            className={`tab ${activeTab === 'agents' ? 'active' : ''}`}
+            onClick={() => setActiveTab('agents')}
+          >
+            Agents ({(overview.agentConfigs || []).filter(a => a.enabled).length}/{(overview.agentConfigs || []).length || 4})
           </button>
         </div>
 
@@ -348,6 +355,96 @@ export default function NotificationsPage() {
                 ))}
               </div>
             )}
+          </div>
+
+          <div className="card notifications-card" style={{ gridColumn: '1 / -1' }}>
+            <div className="card-header" style={{ padding: 'var(--space-4) var(--space-4) 0' }}>
+              <h3 className="card-title">Observed Signals ({overview.recentEvents.length})</h3>
+            </div>
+            {overview.recentEvents.length === 0 ? (
+              <div className="empty-state">
+                <p className="empty-state-text">No priority signals observed yet.</p>
+              </div>
+            ) : (
+              <div className="notifications-list">
+                {overview.recentEvents.map(ev => (
+                  <div key={ev.id} className="critic-run-item">
+                    <div className="approval-header">
+                      <div className="flex items-center gap-2" style={{ flexWrap: 'wrap' }}>
+                        <span className={`badge ${
+                          ev.severity === 'critical' ? 'badge-danger' :
+                          ev.severity === 'important' ? 'badge-warning' : 'badge-info'
+                        }`}>
+                          {ev.severity} · {ev.agentName}
+                        </span>
+                        <span className="badge badge-neutral">{ev.eventType.replace(/_/g, ' ')}</span>
+                        <span className="notification-time">status: {ev.status}</span>
+                      </div>
+                      <span className="notification-time">
+                        {new Date(ev.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'agents' && (
+        <div className="card notifications-card animate-fade-in-up">
+          <div className="card-header" style={{ padding: 'var(--space-4) var(--space-4) 0' }}>
+            <h3 className="card-title">Specialist Agent Controls</h3>
+          </div>
+          <div className="notifications-list">
+            {(overview.agentConfigs || []).map(agent => (
+              <div key={agent.agentName} className="approval-item">
+                <div className="approval-header">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h4 className="notification-title" style={{ textTransform: 'capitalize' }}>{agent.agentName} Agent</h4>
+                      <span className={`badge ${agent.enabled ? 'badge-success' : 'badge-neutral'}`}>
+                        {agent.enabled ? 'Active' : 'Paused'}
+                      </span>
+                    </div>
+                    <p className="notification-desc" style={{ marginTop: '4px' }}>
+                      {agent.agentName === 'planning' && 'Monitors habit streaks at risk and overdue high-priority tasks.'}
+                      {agent.agentName === 'learning' && 'Tracks spaced-repetition review dates and incomplete study topics.'}
+                      {agent.agentName === 'finance' && 'Watches monthly category budgets and spending alert thresholds.'}
+                      {agent.agentName === 'career' && 'Monitors active goals approaching deadlines with lagging progress.'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={agent.autonomyMode}
+                      aria-label={`${agent.agentName} autonomy mode`}
+                      onChange={async e => {
+                        const mode = e.target.value as 'auto' | 'balanced' | 'approval_only';
+                        await updateAgentConfig(agent.agentName, { autonomyMode: mode });
+                        await loadAll();
+                        showToast(`Updated ${agent.agentName} mode to ${mode}`);
+                      }}
+                      style={{ padding: '6px 10px', fontSize: 'var(--text-xs)' }}
+                    >
+                      <option value="balanced">Balanced (Level 1 Auto)</option>
+                      <option value="auto">Auto (Execute Verified)</option>
+                      <option value="approval_only">Approval Only</option>
+                    </select>
+                    <button
+                      className={`btn btn-sm ${agent.enabled ? 'btn-secondary' : 'btn-primary'}`}
+                      onClick={async () => {
+                        await updateAgentConfig(agent.agentName, { enabled: !agent.enabled });
+                        await loadAll();
+                        showToast(`${agent.agentName} agent ${agent.enabled ? 'paused' : 'resumed'}`);
+                      }}
+                    >
+                      {agent.enabled ? 'Pause' : 'Resume'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}

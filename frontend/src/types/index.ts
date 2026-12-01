@@ -382,7 +382,17 @@ export interface AgentActionLog {
   createdAt: string;
 }
 
+export interface AgentConfig {
+  agentName: 'planning' | 'learning' | 'finance' | 'career';
+  enabled: boolean;
+  autonomyMode: 'auto' | 'balanced' | 'approval_only';
+  quietStartHour: number;
+  quietEndHour: number;
+  updatedAt: string;
+}
+
 export interface AgentOverview {
+  agentConfigs?: AgentConfig[];
   pendingApprovals: AgentApproval[];
   recentRuns: AgentRun[];
   recentEvents: AgentEvent[];
@@ -400,4 +410,14 @@ export interface IntelligenceCycleResult {
   notificationsCreated: number;
   approvalsQueued: number;
   autoActionsExecuted: number;
+}
+
+export interface MonthlySpendArchive {
+  id: string;
+  month: string;
+  totalSpent: number;
+  totalIncome: number;
+  expenseCount: number;
+  categoryBreakdown: Record<string, number>;
+  archivedAt: string;
 }

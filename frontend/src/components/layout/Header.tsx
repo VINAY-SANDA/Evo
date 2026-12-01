@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { getNotifications } from '../../services/api';
+import { getNotifications, getAgentOverview } from '../../services/api';
 
 interface HeaderProps {
   onToggleSidebar: () => void;
@@ -44,8 +44,9 @@ export default function Header({ onToggleSidebar, mobileNavOpen }: HeaderProps) 
   const pageTitle = getPageTitle(location.pathname);
 
   useEffect(() => {
-    getNotifications().then(notifications => {
-      setUnreadCount(notifications.filter(n => n.status !== 'read').length);
+    Promise.all([getNotifications(), getAgentOverview()]).then(([notifications, overview]) => {
+      const unread = notifications.filter(n => n.status !== 'read').length;
+      setUnreadCount(unread + overview.pendingApprovals.length);
     });
   }, [location.pathname]);
 

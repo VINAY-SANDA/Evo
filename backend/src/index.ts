@@ -18,7 +18,7 @@ import mcpRouter from './routes/mcp.js';
 import authRouter from './routes/auth.js';
 import personalLibraryRouter from './routes/personalLibrary.js';
 import userExportRouter from './routes/userExport.js';
-import agentsRouter from './routes/agents.js';
+import agentsRouter, { agentsCronHandler } from './routes/agents.js';
 import { testConnection, query } from './db/connection.js';
 import { DEFAULT_USER_ID, ensureDefaultUser } from './db/userHelper.js';
 import { authenticateApiRequest, authenticateRequest } from './middleware/auth.js';
@@ -110,6 +110,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
 
 // ── Route Mounts ──
 app.use('/api/auth', authRouter);
+app.post('/api/agents/cron', agentsCronHandler);
 app.use('/api', authenticateApiRequest);
 app.use('/api/user/export', userExportRouter);
 app.use('/api/goals', goalsRouter);

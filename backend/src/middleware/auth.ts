@@ -122,6 +122,8 @@ function isAllowedMcpApiCall(method: string, originalUrl: string): boolean {
     'GET /api/habits/summary/weekly',
     'POST /api/habits',
     'GET /api/finance/summary',
+    'GET /api/finance/monthly-history',
+    'POST /api/finance/monthly-reset',
     'GET /api/finance/budgets',
     'PUT /api/finance/budgets',
     'GET /api/projects',
@@ -199,6 +201,7 @@ function isAllowedMcpApiCall(method: string, originalUrl: string): boolean {
       || /^\/api\/goals\/milestones\/[0-9a-f-]+\/toggle$/i.test(pathname)
       || /^\/api\/goals\/milestones\/[0-9a-f-]+$/i.test(pathname)
       || /^\/api\/projects\/[0-9a-f-]+$/i.test(pathname)
+      || /^\/api\/agents\/configs\/(planning|learning|finance|career)$/i.test(pathname)
     )) ||
     (method === 'DELETE' && (
       /^\/api\/reminders\/[0-9a-f-]+$/i.test(pathname) ||

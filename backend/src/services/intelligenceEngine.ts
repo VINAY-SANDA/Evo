@@ -57,6 +57,26 @@ export interface CycleResult {
 const CYCLE_COOLDOWN_MINUTES = 30;
 const MAX_LEVEL1_TASKS_PER_CYCLE = 1;
 
+async function sendTelegramAlert(title: string, body: string): Promise<void> {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
+  if (!token || !chatId) return;
+
+  try {
+    await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(8000),
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: `✦ ${title}\n\n${body}`,
+      }),
+    });
+  } catch {
+    // Non-fatal: in-app alert is already persisted.
+  }
+}
+
 function todayIsoDate(): string {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 }
@@ -262,7 +282,7 @@ export async function observeSignals(userId = DEFAULT_USER_ID): Promise<Observed
   return inserted;
 }
 
-function buildDeterministicPlan(signals: ObservedSignal[], today: string): StrategistPlan {
+export function buildDeterministicPlan(signals: ObservedSignal[], today: string): StrategistPlan {
   const actions: ProposedAction[] = [];
   const primary = signals[0];
 
@@ -318,7 +338,7 @@ function buildDeterministicPlan(signals: ObservedSignal[], today: string): Strat
   };
 }
 
-function buildDeterministicCritic(
+export function buildDeterministicCritic(
   signals: ObservedSignal[],
   plan: StrategistPlan,
   pendingTasksToday: number,
@@ -378,14 +398,33 @@ async function runStrategistAndCritic(
       [userId, today]
     ),
     query(
-      `SELECT text, memory_type FROM memories WHERE user_id = $1 ORDER BY importance DESC, created_at DESC LIMIT 6`,
+      `SELECT text, memory_type, importance FROM memories WHERE user_id = $1 ORDER BY importance DESC, created_at DESC LIMIT 30`,
       [userId]
     ),
   ]);
 
   const pendingTasksToday = Number(workloadRes.rows[0]?.count) || 0;
   const pendingMinutesToday = Number(workloadRes.rows[0]?.mins) || 0;
-  const memories = memoriesRes.rows.map((m: any) => `[${m.memory_type}] ${m.text}`);
+
+  // Rank memories by relevance to current signals + importance
+  const signalKeywords = new Set(
+    signals
+      .flatMap(s => [s.eventType, s.agentName, JSON.stringify(s.payload)])
+      .join(' ')
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter(w => w.length >= 3)
+  );
+  const memories = memoriesRes.rows
+    .map((m: any) => {
+      const tokens = String(m.text || '').toLowerCase().split(/[^a-z0-9]+/);
+      const overlap = tokens.filter(t => signalKeywords.has(t)).length;
+      const score = overlap * 3 + (Number(m.importance) || 5) + (m.memory_type === 'lesson' ? 2 : 0);
+      return { text: `[${m.memory_type}] ${m.text}`, score };
+    })
+    .sort((a: { score: number }, b: { score: number }) => b.score - a.score)
+    .slice(0, 6)
+    .map((m: { text: string }) => m.text);
 
   const strategistModel = process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash';
   const criticModel = process.env.GEMINI_FALLBACK_MODEL?.trim() || 'gemini-3.5-flash-lite';
@@ -453,7 +492,7 @@ Return JSON matching:
   };
 }
 
-function classifyRiskLevel(action: ProposedAction): 1 | 2 | 3 {
+export function classifyRiskLevel(action: ProposedAction): 1 | 2 | 3 {
   if (action.type === 'create_reminder') return 1;
   if (action.type === 'reschedule_task') return 2;
   // create_task is Level 1 when bounded (1 per cycle) or Level 2 for user approval
@@ -563,14 +602,17 @@ export async function runIntelligenceCycle(
     }
   }
 
-  const signals = await observeSignals(userId);
+  const rawSignals = await observeSignals(userId);
+  const configs = await getAgentConfigs(userId);
+  const configByAgent = new Map(configs.map(c => [c.agentName, c]));
+  const signals = rawSignals.filter(s => configByAgent.get(s.agentName)?.enabled !== false);
   if (signals.length === 0) {
     return {
       signalsDetected: 0,
       notificationsCreated: 0,
       approvalsQueued: 0,
       autoActionsExecuted: 0,
-      reason: 'All systems nominal — no new priority signals detected.',
+      reason: 'All active agents nominal — no new priority signals detected.',
     };
   }
 
@@ -613,11 +655,15 @@ export async function runIntelligenceCycle(
   let level1TasksExecuted = 0;
 
   if (critic.verdict !== 'rejected') {
+    const primaryAgentMode = configByAgent.get(signals[0].agentName)?.autonomyMode || 'balanced';
     for (const action of critic.approvedActions) {
       const riskLevel = classifyRiskLevel(action);
       const canAutoExecute =
+        primaryAgentMode !== 'approval_only' &&
         critic.score >= 7 &&
-        (riskLevel === 1 || (action.type === 'create_task' && level1TasksExecuted < MAX_LEVEL1_TASKS_PER_CYCLE));
+        (riskLevel === 1 ||
+          primaryAgentMode === 'auto' ||
+          (action.type === 'create_task' && level1TasksExecuted < MAX_LEVEL1_TASKS_PER_CYCLE));
 
       if (canAutoExecute) {
         const exec = await executeValidatedAction(userId, action);
@@ -639,6 +685,12 @@ export async function runIntelligenceCycle(
       }
     }
   }
+
+  // Optional mobile push via Telegram Bot if configured
+  await sendTelegramAlert(
+    critic.alertTitle,
+    `${critic.alertBody}\n\nCritic: ${critic.verdict} (${critic.score}/10)${approvalsQueued > 0 ? `\nPending approvals: ${approvalsQueued}` : ''}`
+  );
 
   return {
     signalsDetected: signals.length,
@@ -710,27 +762,112 @@ export async function resolveApproval(
   return { status: nextStatus, verificationNote: exec.note };
 }
 
-/**
- * Learning Loop: Distill acceptance/rejection patterns into EVO memories so future Critics adapt.
- */
-export async function learnFromOutcomes(userId = DEFAULT_USER_ID): Promise<{ learned: boolean; lesson?: string }> {
-  const statsRes = await query(
-    `SELECT
-       COUNT(*) FILTER (WHERE status = 'executed') AS approved_count,
-       COUNT(*) FILTER (WHERE status = 'rejected') AS rejected_count
-     FROM agent_approvals
-     WHERE user_id = $1 AND created_at > NOW() - INTERVAL '14 days'`,
+export interface AgentConfigRecord {
+  agentName: AgentName;
+  enabled: boolean;
+  autonomyMode: 'auto' | 'balanced' | 'approval_only';
+  quietStartHour: number;
+  quietEndHour: number;
+  updatedAt: string;
+}
+
+const DEFAULT_AGENTS: AgentName[] = ['planning', 'learning', 'finance', 'career'];
+
+export async function getAgentConfigs(userId = DEFAULT_USER_ID): Promise<AgentConfigRecord[]> {
+  for (const agentName of DEFAULT_AGENTS) {
+    await query(
+      `INSERT INTO agent_configs (user_id, agent_name) VALUES ($1, $2) ON CONFLICT (user_id, agent_name) DO NOTHING`,
+      [userId, agentName]
+    );
+  }
+  const res = await query(
+    `SELECT agent_name, enabled, autonomy_mode, quiet_start_hour, quiet_end_hour, updated_at
+     FROM agent_configs WHERE user_id = $1 ORDER BY agent_name ASC`,
     [userId]
   );
+  return res.rows.map((r: any) => ({
+    agentName: r.agent_name,
+    enabled: r.enabled !== false,
+    autonomyMode: r.autonomy_mode || 'balanced',
+    quietStartHour: Number(r.quiet_start_hour ?? 23),
+    quietEndHour: Number(r.quiet_end_hour ?? 7),
+    updatedAt: r.updated_at,
+  }));
+}
+
+export async function updateAgentConfig(
+  userId: string,
+  agentName: string,
+  patch: { enabled?: boolean; autonomyMode?: 'auto' | 'balanced' | 'approval_only' }
+): Promise<AgentConfigRecord> {
+  await getAgentConfigs(userId);
+  const res = await query(
+    `UPDATE agent_configs
+     SET enabled = COALESCE($1, enabled),
+         autonomy_mode = COALESCE($2, autonomy_mode),
+         updated_at = CURRENT_TIMESTAMP
+     WHERE user_id = $3 AND agent_name = $4
+     RETURNING agent_name, enabled, autonomy_mode, quiet_start_hour, quiet_end_hour, updated_at`,
+    [typeof patch.enabled === 'boolean' ? patch.enabled : null, patch.autonomyMode || null, userId, agentName]
+  );
+  const r = res.rows[0];
+  return {
+    agentName: r.agent_name,
+    enabled: r.enabled !== false,
+    autonomyMode: r.autonomy_mode || 'balanced',
+    quietStartHour: Number(r.quiet_start_hour ?? 23),
+    quietEndHour: Number(r.quiet_end_hour ?? 7),
+    updatedAt: r.updated_at,
+  };
+}
+
+/**
+ * Learning Loop: Distill acceptance/rejection + AI-task completion patterns into EVO memories.
+ */
+export async function learnFromOutcomes(userId = DEFAULT_USER_ID): Promise<{ learned: boolean; lesson?: string }> {
+  const [statsRes, aiTasksRes] = await Promise.all([
+    query(
+      `SELECT
+         COUNT(*) FILTER (WHERE status = 'executed') AS approved_count,
+         COUNT(*) FILTER (WHERE status = 'rejected') AS rejected_count
+       FROM agent_approvals
+       WHERE user_id = $1 AND created_at > NOW() - INTERVAL '14 days'`,
+      [userId]
+    ),
+    query(
+      `SELECT
+         COUNT(*) FILTER (WHERE status = 'completed') AS completed_count,
+         COUNT(*) FILTER (WHERE status != 'completed') AS open_count
+       FROM tasks
+       WHERE user_id = $1 AND is_ai_generated = true AND created_at > NOW() - INTERVAL '14 days'`,
+      [userId]
+    ),
+  ]);
   const approved = Number(statsRes.rows[0]?.approved_count) || 0;
   const rejected = Number(statsRes.rows[0]?.rejected_count) || 0;
-  if (approved + rejected < 2) {
+  const aiCompleted = Number(aiTasksRes.rows[0]?.completed_count) || 0;
+  const aiOpen = Number(aiTasksRes.rows[0]?.open_count) || 0;
+
+  if (approved + rejected + aiCompleted + aiOpen < 2) {
     return { learned: false };
   }
 
-  const lesson = rejected > approved
-    ? `EVO Agent Learning: User dismissed ${rejected} of ${approved + rejected} recent proposals — keep suggestions lighter and fewer per day.`
-    : `EVO Agent Learning: User approved ${approved} of ${approved + rejected} recent proposals — current action granularity matches user pace.`;
+  const parts: string[] = [];
+  if (approved + rejected >= 2) {
+    parts.push(
+      rejected > approved
+        ? `User dismissed ${rejected} of ${approved + rejected} recent proposals — keep suggestions lighter and fewer per day.`
+        : `User approved ${approved} of ${approved + rejected} recent proposals — current proposal granularity works well.`
+    );
+  }
+  if (aiCompleted + aiOpen >= 2) {
+    parts.push(
+      aiCompleted >= aiOpen
+        ? `AI-suggested tasks have strong follow-through (${aiCompleted}/${aiCompleted + aiOpen} completed).`
+        : `User leaves many AI-suggested tasks unfinished (${aiCompleted}/${aiCompleted + aiOpen} completed) — keep tasks under 25 minutes.`
+    );
+  }
+  const lesson = `EVO Agent Learning: ${parts.join(' ')}`;
 
   const existing = await query(
     `SELECT id FROM memories WHERE user_id = $1 AND text = $2 LIMIT 1`,
@@ -747,7 +884,7 @@ export async function learnFromOutcomes(userId = DEFAULT_USER_ID): Promise<{ lea
 }
 
 export async function getAgentOverview(userId = DEFAULT_USER_ID) {
-  const [approvalsRes, runsRes, eventsRes, logsRes] = await Promise.all([
+  const [approvalsRes, runsRes, eventsRes, logsRes, agentConfigs] = await Promise.all([
     query(
       `SELECT id, run_id, risk_level, action_type, title, rationale, action_payload, status, created_at
        FROM agent_approvals
@@ -783,9 +920,11 @@ export async function getAgentOverview(userId = DEFAULT_USER_ID) {
        LIMIT 20`,
       [userId]
     ),
+    getAgentConfigs(userId),
   ]);
 
   return {
+    agentConfigs,
     pendingApprovals: approvalsRes.rows.map((a: any) => ({
       id: a.id,
       runId: a.run_id,
