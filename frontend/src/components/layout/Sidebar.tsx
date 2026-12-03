@@ -55,8 +55,8 @@ export default function Sidebar({ collapsed, mobileOpen, onToggle, onNavigate }:
   return (
     <aside id="app-navigation" className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'open' : ''}`}>
       <div className="sidebar-logo" onClick={onToggle} style={{ cursor: 'pointer' }} aria-label="Toggle navigation">
-        <img className="sidebar-logo-icon" src="/brand/evo-mark.png" alt="" />
-        <span className="sidebar-logo-text">EVO</span>
+        <div className="vyra-mark" aria-hidden="true" />
+        <span className="sidebar-logo-text">EVO <small style={{ fontFamily: 'var(--font-mono)', fontSize: '9px', letterSpacing: '0.2em', color: 'var(--evo-primary)', fontWeight: 700, marginLeft: '4px' }}>SYSTEMS</small></span>
       </div>
 
       <nav className="sidebar-nav">

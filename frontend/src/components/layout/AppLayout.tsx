@@ -101,7 +101,7 @@ export default function AppLayout() {
         <Header onToggleSidebar={toggleNavigation} mobileNavOpen={mobileNavOpen} />
         <div className="app-content">
           {intelligenceBanner && location.pathname !== '/notifications' && (
-            <section className="card api-error-banner" style={{ borderColor: 'var(--evo-primary)', background: '#edf7f0' }} role="status" aria-live="polite">
+            <section className="card api-error-banner" style={{ borderColor: 'var(--evo-primary)', background: '#EEF4FF' }} role="status" aria-live="polite">
               <div>
                 <strong>✦ EVO Intelligence detected {intelligenceBanner.signalsDetected} priority signal{intelligenceBanner.signalsDetected > 1 ? 's' : ''}</strong>
                 <p>

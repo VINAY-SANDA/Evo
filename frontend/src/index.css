@@ -5,81 +5,83 @@
 
 /* ── CSS Custom Properties ── */
 :root {
-  /* Quiet, editorial workspace palette — colour signals meaning, not decoration. */
-  --evo-primary: #276749;
-  --evo-primary-light: #3d7f5f;
-  --evo-primary-dark: #1d4f37;
-  --evo-primary-glow: rgba(39, 103, 73, 0.14);
+  /* Vyra Labs Systems — Quiet, precise, one bold color. Zero black. */
+  --evo-primary: #0066FF;
+  --evo-primary-light: #3385FF;
+  --evo-primary-dark: #0052CC;
+  --evo-primary-glow: rgba(0, 102, 255, 0.14);
 
-  --evo-accent: #a85d2b;
-  --evo-accent-light: #c37642;
-  --evo-accent-dark: #82451e;
-  --evo-accent-glow: rgba(168, 93, 43, 0.12);
+  --evo-accent: #0066FF;
+  --evo-accent-light: #4D94FF;
+  --evo-accent-dark: #0047B3;
+  --evo-accent-glow: rgba(0, 102, 255, 0.12);
 
-  /* Status Colors */
-  --evo-success: #237855;
-  --evo-success-light: #3e9670;
-  --evo-success-dark: #15563b;
-  --evo-success-bg: #e6f3eb;
+  /* Signal Colors (Solved Green / Friction Red) */
+  --evo-success: #18A058;
+  --evo-success-light: #22C56E;
+  --evo-success-dark: #127D44;
+  --evo-success-bg: #E8F7EF;
 
-  --evo-warning: #a56c15;
-  --evo-warning-light: #c18a30;
-  --evo-warning-dark: #784d0c;
-  --evo-warning-bg: #fbf2dc;
+  --evo-warning: #D97706;
+  --evo-warning-light: #F59E0B;
+  --evo-warning-dark: #B45309;
+  --evo-warning-bg: #FEF3C7;
 
-  --evo-danger: #b34242;
-  --evo-danger-light: #ce5a5a;
-  --evo-danger-dark: #862e2e;
-  --evo-danger-bg: #f9e7e7;
+  --evo-danger: #E5484D;
+  --evo-danger-light: #F26469;
+  --evo-danger-dark: #C23237;
+  --evo-danger-bg: #FDECEC;
 
-  --evo-info: #3d638e;
-  --evo-info-light: #5a82ae;
-  --evo-info-dark: #2f4d70;
-  --evo-info-bg: #e8f0f8;
+  --evo-info: #0066FF;
+  --evo-info-light: #4D94FF;
+  --evo-info-dark: #0052CC;
+  --evo-info-bg: #EEF4FF;
 
   /* Category Colors */
-  --evo-career: #5875a6;
-  --evo-learning: #7762a6;
-  --evo-finance: #237855;
-  --evo-health: #b65b5b;
-  --evo-personal: #68746d;
-  --evo-project: #a85d2b;
-  --evo-business: #4c7d78;
+  --evo-career: #0066FF;
+  --evo-learning: #4F46E5;
+  --evo-finance: #18A058;
+  --evo-health: #E5484D;
+  --evo-personal: #64748B;
+  --evo-project: #0284C7;
+  --evo-business: #0F766E;
 
-  --evo-bg-deep: #f4f6f3;
-  --evo-bg-base: #ffffff;
-  --evo-bg-surface: #ffffff;
-  --evo-bg-elevated: #fbfcfa;
-  --evo-bg-overlay: #edf1ec;
-  --evo-bg-hover: #f0f5f1;
-  --evo-bg-active: #e4efe7;
-  --evo-bg-card: #ffffff;
+  /* Paper & Card Surfaces (No black) */
+  --evo-bg-deep: #F5F5F5;
+  --evo-bg-base: #FFFFFF;
+  --evo-bg-surface: #FFFFFF;
+  --evo-bg-elevated: #FAFAFB;
+  --evo-bg-overlay: #ECEEF2;
+  --evo-bg-hover: #F0F4FA;
+  --evo-bg-active: #E6F0FF;
+  --evo-bg-card: #FFFFFF;
 
   --evo-glass: rgba(255, 255, 255, 0.94);
-  --evo-glass-border: #dfe6df;
-  --evo-glass-hover: #ffffff;
+  --evo-glass-border: #E2E2E2;
+  --evo-glass-hover: #FFFFFF;
 
-  --evo-text-primary: #17221b;
-  --evo-text-secondary: #4d5c52;
-  --evo-text-tertiary: #68776d;
-  --evo-text-muted: #7c8980;
-  --evo-text-disabled: #a8b1aa;
-  --evo-text-inverse: #ffffff;
+  /* Slate Ink Hierarchy (No pure black) */
+  --evo-text-primary: #1E2430;
+  --evo-text-secondary: #404040;
+  --evo-text-tertiary: #5C6470;
+  --evo-text-muted: #737B88;
+  --evo-text-disabled: #A0A8B4;
+  --evo-text-inverse: #FFFFFF;
 
-  --evo-border: #dce4dc;
-  --evo-border-subtle: #e9eee9;
-  --evo-border-strong: #c3d1c4;
-  --evo-border-focus: rgba(39, 103, 73, 0.55);
+  --evo-border: #E2E2E2;
+  --evo-border-subtle: #ECECEC;
+  --evo-border-strong: #CBD5E1;
+  --evo-border-focus: rgba(0, 102, 255, 0.55);
 
-  --evo-shadow-sm: 0 1px 2px rgba(20, 37, 26, 0.04);
-  --evo-shadow-md: 0 8px 20px rgba(20, 37, 26, 0.06);
-  --evo-shadow-lg: 0 18px 38px rgba(20, 37, 26, 0.08);
-  --evo-shadow-xl: 0 28px 60px rgba(20, 37, 26, 0.10);
+  --evo-shadow-sm: 0 1px 2px rgba(30, 36, 48, 0.04);
+  --evo-shadow-md: 0 8px 24px rgba(30, 36, 48, 0.06);
+  --evo-shadow-lg: 0 18px 40px rgba(30, 36, 48, 0.08);
+  --evo-shadow-xl: 0 28px 60px rgba(30, 36, 48, 0.11);
   --evo-shadow-glow: 0 0 0 4px var(--evo-primary-glow);
 
   /* Typography */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Mono', monospace;
+  --font-sans: 'Outfit', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Space Mono', monospace;
 
   --text-xs: 0.6875rem;
   --text-sm: 0.8125rem;
@@ -541,8 +543,8 @@ input::placeholder, textarea::placeholder {
 }
 
 .sidebar-link.active {
-  background: #e8f1eb;
-  border: 1px solid #d4e4d8;
+  background: #EEF4FF;
+  border: 1px solid #CFE0FF;
   color: var(--evo-primary);
   font-weight: 600;
 }
@@ -603,8 +605,9 @@ input::placeholder, textarea::placeholder {
   width: 36px;
   height: 36px;
   border-radius: var(--radius-full);
-  background: #dceee1;
+  background: #EEF4FF;
   color: var(--evo-primary-dark);
+  border: 1px solid #CFE0FF;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -700,8 +703,9 @@ input::placeholder, textarea::placeholder {
 }
 
 .header-assistant-btn:hover {
-  background: #e8f1eb;
-  border-color: #c5dac9;
+  background: #EEF4FF;
+  border-color: #CFE0FF;
+  color: var(--evo-primary);
 }
 
 .header-search {
@@ -1851,17 +1855,42 @@ input::placeholder, textarea::placeholder {
 .text-right { text-align: right; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border-width: 0; }
 
+.vyra-mark {
+  width: 34px;
+  height: 34px;
+  background: var(--evo-primary);
+  border-radius: 8px;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.vyra-mark::before {
+  content: '';
+  position: absolute;
+  inset: 9px;
+  border: 3px solid #FFFFFF;
+  border-radius: 3px;
+  transform: rotate(45deg);
+}
+
+.vyra-mark::after {
+  content: '';
+  position: absolute;
+  inset: 13px;
+  background: var(--evo-primary);
+  border-radius: 1.5px;
+  transform: rotate(45deg);
+}
+
 /* ── Toast Notifications ── */
 .toast-notification {
   position: fixed;
   top: 24px;
   right: 24px;
-  background: rgba(22, 23, 27, 0.92);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: #FFFFFF;
   color: var(--evo-text-primary);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  border: 1px solid #CFE0FF;
+  box-shadow: 0 12px 32px rgba(30, 36, 48, 0.12), 0 0 0 3px rgba(0, 102, 255, 0.08);
   padding: var(--space-3) var(--space-6);
   border-radius: var(--radius-full);
   font-size: var(--text-sm);
